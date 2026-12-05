@@ -2,7 +2,7 @@
 
 **Empowering Farmers with AI-Driven Agricultural Solutions**
 
-Kisan AI is an intelligent agricultural assistance platform designed to support Pakistani farmers with crop advice, disease detection from photos, fertilizer guidance, and mandi (market) rates — in Urdu, with voice input and audio answers. It runs as a Streamlit app backed by Groq's Llama models.
+Kisan AI is an intelligent agricultural assistance platform designed to support Pakistani farmers with crop advice, disease detection from photos, fertilizer guidance, and mandi (market) rates — in Urdu, with voice input and audio answers. It runs as a Streamlit app backed by Groq's AI models.
 
 ---
 
@@ -25,7 +25,7 @@ Planned (not built yet): smart irrigation guidance, yield prediction, weather in
 ## 🛠️ Tech Stack
 
 - **Frontend** – Streamlit
-- **AI** – Any OpenAI-compatible provider (default: Groq — `openai/gpt-oss-120b` for text, `meta-llama/llama-4-scout-17b-16e-instruct` for photos, Whisper Large v3 for voice). All models are set in `models.py` — that one file is the only place a model ever needs changing.
+- **AI** – Any OpenAI-compatible provider (default: Groq — `openai/gpt-oss-120b` for text, `qwen/qwen3.8-27b` for photos, Whisper Large v3 for voice). All models are set in `models.py` — that one file is the only place a model ever needs changing.
 - **Audio** – gTTS, streamlit-mic-recorder
 - **PDF export** – fpdf2 with a bundled Noto Naskh Arabic font (proper Urdu script)
 - **Live mandi rates** – Punjab AMIS (amis.pk) daily prices, fetched with requests + BeautifulSoup
@@ -116,10 +116,10 @@ Saare models aik hi file mein hain: **`models.py`**. Model badalne ke liye aur k
 
 ```python
 CHAT_MODEL = {"provider": "groq", "model": "openai/gpt-oss-120b"}
-VISION_MODEL = {"provider": "groq", "model": "meta-llama/llama-4-scout-17b-16e-instruct"}
+VISION_MODEL = {"provider": "groq", "model": "qwen/qwen3.8-27b"}
 ```
 
-Agar model band ho jaye to app khud backup model (`CHAT_MODEL_FALLBACK` / `VISION_MODEL_FALLBACK`) pe chal parti hai.
+Agar text model band ho jaye to app khud backup model (`CHAT_MODEL_FALLBACK`) pe chal parti hai. Photos ke liye abhi koi backup nahi — Groq pe sirf aik vision model (`qwen/qwen3.8-27b`, Preview) bacha hai; dono purane Llama 4 vision models (scout, maverick) band ho chuke hain. Agar ye bhi band ho jaye to Groq ki models page pe jo naya vision model ho, wohi yahan likh dein.
 
 **Kisi bhi aur company ka model kaise lagayein?** `models.py` mein `PROVIDERS` mein aik entry add karein — sirf server ka address aur key ka naam:
 
@@ -163,7 +163,7 @@ pip install pytest
 python -m pytest tests/ -v
 ```
 
-Tests cover image processing (`utils.process_image_to_b64`), PDF building with real Urdu text (font bundled, shaping correct), the model registry in `models.py`, AI fallback when a model is retired, plain error messages (wrong key / rate limit), voice transcription (never crashes), live mandi-rate parsing from AMIS Punjab (offline sample HTML), the offline crop encyclopedia (`data.crop_encyclopedia` — every crop has all four fields, unknown crops return empty, callers can't mutate the shared data), and a regression check that no real secrets file is tracked by git. 30 tests, no API key needed.
+Tests cover image processing (`utils.process_image_to_b64`), PDF building with real Urdu text (font bundled, shaping correct), the model registry in `models.py`, AI fallback when a model is retired, plain error messages (wrong key / rate limit), voice transcription (never crashes), live mandi-rate parsing from AMIS Punjab (offline sample HTML), the offline crop encyclopedia (`data.crop_encyclopedia` — every crop has all four fields, unknown crops return empty, callers can't mutate the shared data), and a regression check that no real secrets file is tracked by git. 33 tests, no API key needed.
 
 ---
 
@@ -230,6 +230,8 @@ Kisan-Ai/
 ---
 
 ## 📝 Changelog
+
+- **2026-12-05 — Photo diagnosis fixed (both vision models were retired):** Crop Doctor photos were completely broken — every photo ended with the "model no longer available" message after two wasted calls, because the vision model `llama-4-scout-17b-16e-instruct` was shut down by Groq on 2026-07-17 and its fallback `llama-4-maverick-17b-128e-instruct` even earlier (2026-03-09). Simply swapping them would NOT have fixed it — both ends of the chain 404. `models.py` now points at `qwen/qwen3.8-27b` — the only vision-capable model on Groq's own models page (checked 2026-12-05; a Preview model, so it may be discontinued at short notice) — and `VISION_MODEL_FALLBACK` is deliberately `None` until Groq lists a second vision model, so a failed photo call reports the plain "model no longer available" message after one try instead of wasting a second dead call. Tests grew to 33 (`tests/test_kisan.py`): a regression check that no retired vision id appears in the vision chain, a no-fallback chain check, and a photo-404 plain-error check.
 
 - **2026-11-27 — Fasal Guide (offline, no API key):** `data/crop_encyclopedia.py` was dead code — the README itself said it was unused by the app. It now powers a 📖 Fasal Guide inside Crop Doctor: pick a crop and instantly see its common pests, watering, urea dose and season, with no API key. Expanded from 3 to 6 crops (wheat, cotton, rice, maize, potato, sugarcane). `get_crop_info` now returns a copy so callers can't mutate the shared data. Tests grew to 30 (`tests/test_kisan.py`).
 

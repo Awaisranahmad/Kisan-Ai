@@ -33,11 +33,24 @@ Then use it in ``CHAT_MODEL`` / ``VISION_MODEL`` like::
 
     CHAT_MODEL = {"provider": "myprovider", "model": "some-model-id"}
 
-Current models (verified 2026-11-21)
+Current models (verified 2026-12-05)
 -------------------------------------
 The old models (``llama-3.2-11b-vision-preview``, retired 2025-04-14, and
 ``llama-3.3-70b-versatile``, retired 2026-08-16) no longer answer on
 Groq. The replacements below are Groq's own recommendations.
+
+Photo diagnosis, 2026-12-05: BOTH Llama 4 vision models are now retired
+on Groq — ``llama-4-maverick-17b-128e-instruct`` shut down 2026-03-09
+and ``llama-4-scout-17b-16e-instruct`` shut down 2026-07-17 — so
+swapping primary/fallback does NOT fix photos: both ends of the old
+chain 404. Groq's own models page (checked 2026-12-05) lists
+``qwen/qwen3.8-27b`` as the only vision-capable model; the GPT-OSS
+models are text-only and cannot take photos. ``qwen/qwen3.8-27b`` is a
+Preview model, so Groq may discontinue it at short notice — if it
+goes, change VISION_MODEL here to whatever vision model Groq lists
+next. There is currently no second live vision model on Groq, so
+VISION_MODEL_FALLBACK is None on purpose (a dead fallback would only
+waste one more failed call before the plain error message).
 """
 
 # --- Providers: name -> server address + key name ---------------------------
@@ -75,15 +88,19 @@ CHAT_MODEL = {"provider": "groq", "model": "openai/gpt-oss-120b"}
 CHAT_MODEL_FALLBACK = {"provider": "groq", "model": "openai/gpt-oss-20b"}
 
 # Crop photo diagnosis (must be a vision model — it reads images).
+# qwen3.8-27b: Groq's only live vision model (checked 2026-12-05).
+# Preview model — if Groq retires it, point this at Groq's next
+# vision model; gpt-oss models are text-only and cannot take photos.
 VISION_MODEL = {
     "provider": "groq",
-    "model": "meta-llama/llama-4-scout-17b-16e-instruct",
+    "model": "qwen/qwen3.8-27b",
 }
-# Tried automatically if VISION_MODEL fails.
-VISION_MODEL_FALLBACK = {
-    "provider": "groq",
-    "model": "meta-llama/llama-4-maverick-17b-128e-instruct",
-}
+# No fallback on purpose: Groq currently lists no second vision
+# model, and both retired Llama 4 vision models (scout, maverick)
+# would only waste a failed call. model_chain() skips a None
+# fallback, so photo diagnosis tries the one live model and then
+# reports the plain "model no longer available" message.
+VISION_MODEL_FALLBACK = None
 
 # --- Voice transcription (speech -> text) -----------------------------------
 # Model per provider. A provider not listed here has no transcription —
