@@ -121,10 +121,37 @@ def test_active_models_reference_known_providers_and_differ_from_fallback():
     )
 
     for entry in (CHAT_MODEL, CHAT_MODEL_FALLBACK, VISION_MODEL, VISION_MODEL_FALLBACK):
+        if entry is None:  # no fallback configured (see models.py)
+            continue
         assert entry["provider"] in PROVIDERS, entry
         assert entry["model"], entry
     assert CHAT_MODEL != CHAT_MODEL_FALLBACK
     assert VISION_MODEL != VISION_MODEL_FALLBACK
+
+
+RETIRED_VISION_MODELS = (
+    "llama-4-scout-17b-16e-instruct",  # Groq shut down 2026-07-17
+    "llama-4-maverick-17b-128e-instruct",  # Groq shut down 2026-03-09
+)
+
+
+def test_vision_model_is_live_not_retired():
+    """Regression: BOTH Llama 4 vision models are retired on Groq.
+
+    Swapping primary/fallback does NOT fix photo diagnosis — scout died
+    2026-07-17 and maverick even earlier (2026-03-09), so every photo
+    used to waste a failed call before the (also dead) fallback. The
+    vision model must be a live one — Groq's current list names
+    qwen/qwen3.8-27b — and no retired id may appear anywhere in the
+    vision chain.
+    """
+    from models import VISION_MODEL, VISION_MODEL_FALLBACK
+
+    assert VISION_MODEL["model"] == "qwen/qwen3.8-27b"
+    chain = [e for e in (VISION_MODEL, VISION_MODEL_FALLBACK) if e is not None]
+    for entry in chain:
+        for retired in RETIRED_VISION_MODELS:
+            assert retired not in entry["model"], entry
 
 
 def test_transcribe_models_reference_known_providers():
@@ -141,6 +168,16 @@ def test_model_chain_skips_duplicate_fallback():
     assert model_chain(primary, primary) == [primary]
     fallback = {"provider": "groq", "model": "m2"}
     assert model_chain(primary, fallback) == [primary, fallback]
+
+
+def test_model_chain_with_no_fallback_returns_primary_only():
+    """Groq currently lists only one vision model, so the vision chain
+    has no fallback (VISION_MODEL_FALLBACK is None) — the chain must
+    still work as a single-model list instead of crashing."""
+    from models import VISION_MODEL, VISION_MODEL_FALLBACK, model_chain
+
+    assert VISION_MODEL_FALLBACK is None
+    assert model_chain(VISION_MODEL, VISION_MODEL_FALLBACK) == [VISION_MODEL]
 
 
 # --- ai_engine: fallback + plain error messages ------------------------------
@@ -230,6 +267,21 @@ def test_ai_response_uses_vision_model_for_images(monkeypatch):
     monkeypatch.setattr(ai_engine, "t", lambda key: key)
     reply = ai_engine.get_ai_response("check crop", image_b64="aGVsbG8=")
     assert reply == f"reply from {VISION_MODEL['model']}"
+    assert client.calls == [VISION_MODEL["model"]]
+
+
+def test_ai_response_with_image_reports_retired_model_when_no_fallback(monkeypatch):
+    """With no vision fallback configured, a 404 on the vision model
+    must surface the plain 'model_error' message after exactly one
+    call — not retry a dead fallback or crash."""
+    import ai_engine
+    from models import VISION_MODEL
+
+    gone = _ApiError(404, "model_not_found")
+    client = _FakeClient({VISION_MODEL["model"]: gone})
+    monkeypatch.setattr(ai_engine, "get_ai_client", lambda: client)
+    monkeypatch.setattr(ai_engine, "t", lambda key: key)
+    assert ai_engine.get_ai_response("check crop", image_b64="aGVsbG8=") == "model_error"
     assert client.calls == [VISION_MODEL["model"]]
 
 
