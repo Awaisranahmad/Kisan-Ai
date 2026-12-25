@@ -49,17 +49,47 @@ PREFERRED_MARKETS = [
 ]
 
 
+def _contains_phrase(text, phrase):
+    """True when ``phrase`` appears in ``text`` as whole word(s).
+
+    A plain substring check matched "rice" inside "price" and "sugar"
+    inside "sugarcane", sending farmers the wrong crop's rates. An
+    English plural ("potatoes", "tomatoes") still counts.
+    """
+    pattern = r"(?<!\w)" + re.escape(phrase)
+    if phrase.isascii() and not phrase.endswith("s"):
+        pattern += r"(?:e?s)?"
+    pattern += r"(?!\w)"
+    return re.search(pattern, text) is not None
+
+
 def resolve_commodity_id(crop_name):
-    """Map a crop name (English/Urdu) to an AMIS commodity id, or None."""
+    """Map a crop name (English/Urdu) to an AMIS commodity id, or None.
+
+    The crop may sit inside a sentence ("gandum ka rate batao", voice
+    input), so known names are matched as whole words — and the
+    LONGEST match wins, so "rice irri" resolves to irri rice, not to
+    the "rice" (basmati) inside it. A multi-word name also matches in
+    any word order ("irri rice"), and one word of it alone ("gobhi"
+    for "phool gobhi") still works.
+    """
     if not crop_name:
         return None
-    name = crop_name.strip().lower()
+    name = " ".join(crop_name.strip().lower().split())
     if name in COMMODITY_IDS:
         return COMMODITY_IDS[name]
+    name_tokens = set(re.findall(r"\w+", name))
+    best = None
     for key, cid in COMMODITY_IDS.items():
-        if key in name or name in key:
-            return cid
-    return None
+        key_tokens = key.split()
+        matched = (
+            _contains_phrase(name, key)
+            or (len(key_tokens) > 1 and set(key_tokens) <= name_tokens)
+            or (len(name) >= 3 and len(key_tokens) > 1 and name in key_tokens)
+        )
+        if matched and (best is None or len(key) > len(best[0])):
+            best = (key, cid)
+    return best[1] if best else None
 
 
 def _to_int(text):
