@@ -318,6 +318,46 @@ def test_resolve_commodity_id_english_and_urdu():
     assert resolve_commodity_id("unknown crop xyz") is None
 
 
+def test_resolve_commodity_id_prefers_longest_match():
+    """Regression: "rice irri" used to resolve to basmati (id 3) because
+    the substring "rice" was checked first — farmers asking for irri
+    got basmati rates. The longest whole-word match must win, in any
+    word order."""
+    from mandi_data import resolve_commodity_id
+
+    assert resolve_commodity_id("rice irri") == 4
+    assert resolve_commodity_id("rice irri ka rate") == 4
+    assert resolve_commodity_id("irri rice") == 4
+    assert resolve_commodity_id("rice") == 3
+    assert resolve_commodity_id("basmati rice") == 3
+
+
+def test_resolve_commodity_id_rejects_substring_false_positives():
+    """Regression: raw substring matching sent "sugarcane" to sugar
+    rates, "price" to rice (the "rice" inside it) and even "a" to
+    wheat. Only whole words may match."""
+    from mandi_data import resolve_commodity_id
+
+    assert resolve_commodity_id("sugarcane") is None
+    assert resolve_commodity_id("price") is None
+    assert resolve_commodity_id("a") is None
+    assert resolve_commodity_id("") is None
+    assert resolve_commodity_id(None) is None
+
+
+def test_resolve_commodity_id_in_sentence_and_plural():
+    """Voice/text input puts the crop inside a sentence; plurals and
+    one word of a multi-word name must still resolve."""
+    from mandi_data import resolve_commodity_id
+
+    assert resolve_commodity_id("gandum ka rate batao") == 1
+    assert resolve_commodity_id("گندم کا ریٹ") == 1
+    assert resolve_commodity_id("potatoes") == 21
+    assert resolve_commodity_id("tomatoes") == 26
+    assert resolve_commodity_id("gobhi") == 33
+    assert resolve_commodity_id("phool gobhi") == 33
+
+
 def test_parse_rates_html_extracts_rows_and_date():
     from mandi_data import parse_rates_html
 
