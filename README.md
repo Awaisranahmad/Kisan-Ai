@@ -163,7 +163,7 @@ pip install pytest
 python -m pytest tests/ -v
 ```
 
-Tests cover image processing (`utils.process_image_to_b64`), PDF building with real Urdu text (font bundled, shaping correct), the model registry in `models.py`, AI fallback when a model is retired, plain error messages (wrong key / rate limit), voice transcription (never crashes), live mandi-rate parsing from AMIS Punjab (offline sample HTML), the offline crop encyclopedia (`data.crop_encyclopedia` — every crop has all four fields, unknown crops return empty, callers can't mutate the shared data), and a regression check that no real secrets file is tracked by git. 33 tests, no API key needed.
+Tests cover image processing (`utils.process_image_to_b64`), PDF building with real Urdu text (font bundled, shaping correct), the model registry in `models.py`, AI fallback when a model is retired, plain error messages (wrong key / rate limit), voice transcription (never crashes), live mandi-rate parsing from AMIS Punjab (offline sample HTML), the offline crop encyclopedia (`data.crop_encyclopedia` — every crop has all four fields, unknown crops return empty, callers can't mutate the shared data), and a regression check that no real secrets file is tracked by git. 36 tests, no API key needed.
 
 ---
 
@@ -211,7 +211,7 @@ Kisan-Ai/
 │   └── fonts/
 │       └── NotoNaskhArabic.ttf # Bundled Urdu font for PDF export
 ├── tests/
-│   └── test_kisan.py       # Pytest suite (30 tests)
+│   └── test_kisan.py       # Pytest suite (36 tests)
 ├── requirements.txt        # Python dependencies
 ├── .env.example            # Template — copy to .env (never commit the real one)
 └── .streamlit/
@@ -230,6 +230,8 @@ Kisan-Ai/
 ---
 
 ## 📝 Changelog
+
+- **2026-12-25 — Mandi crop matching fixed (irri rice no longer shows basmati rates):** `resolve_commodity_id` in `mandi_data.py` matched crop names as raw substrings, first hit wins — so "rice irri" resolved to basmati (the "rice" inside it was checked first) and farmers got the wrong crop's live rates; "sugarcane" matched sugar, "price" matched rice, and even "a" matched wheat. Matching is now whole-word (English plurals like "potatoes" still work), the longest matching name wins, a multi-word name matches in any word order ("irri rice"), one word of it alone ("gobhi") still resolves, and the crop may sit inside a sentence ("gandum ka rate batao", voice input). Tests grew to 36 (`tests/test_kisan.py`): longest-match, substring false-positive, and sentence/plural regressions.
 
 - **2026-12-05 — Photo diagnosis fixed (both vision models were retired):** Crop Doctor photos were completely broken — every photo ended with the "model no longer available" message after two wasted calls, because the vision model `llama-4-scout-17b-16e-instruct` was shut down by Groq on 2026-07-17 and its fallback `llama-4-maverick-17b-128e-instruct` even earlier (2026-03-09). Simply swapping them would NOT have fixed it — both ends of the chain 404. `models.py` now points at `qwen/qwen3.8-27b` — the only vision-capable model on Groq's own models page (checked 2026-12-05; a Preview model, so it may be discontinued at short notice) — and `VISION_MODEL_FALLBACK` is deliberately `None` until Groq lists a second vision model, so a failed photo call reports the plain "model no longer available" message after one try instead of wasting a second dead call. Tests grew to 33 (`tests/test_kisan.py`): a regression check that no retired vision id appears in the vision chain, a no-fallback chain check, and a photo-404 plain-error check.
 
